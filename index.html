@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        [v-cloak] { display: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .modal-overlay { background-color: rgba(0, 0, 0, 0.5); }
+        .task-card { min-height: 140px; }
+        .tab-active { border-bottom: 3px solid #4f46e5; color: #4f46e5; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900">
+
+    <div id="app" class="max-w-6xl mx-auto p-4 md:p-8">
+        <!-- Header -->
+        <header class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-indigo-600 tracking-tight">Task Manager</h1>
+                <p class="text-slate-500">Organize your tasks across Pending, Upcoming, and Completed tabs</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button id="resetAllBtn" class="px-4 py-2 bg-rose-100 text-rose-700 rounded-lg font-medium hover:bg-rose-200 transition-colors flex items-center gap-2 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                    Reset System
+                </button>
+                <button id="toggleBinBtn" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium hover:bg-slate-300 transition-colors flex items-center gap-2 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                    Recycle Bin (<span id="binCount">0</span>)
+                </button>
+            </div>
+        </header>
+
+        <!-- Input Section -->
+        <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mb-8">
+            <form id="taskForm" class="flex flex-col md:flex-row gap-3">
+                <input type="hidden" id="editTaskId" value="">
+                <div class="relative flex-1">
+                    <input type="text" id="taskInput" placeholder="Write a new task..." required
+                        class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-lg pr-12">
+                    <button type="button" id="clearInputBtn" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                    </button>
+                </div>
+                <div class="flex flex-col md:w-48">
+                    <input type="date" id="taskDate" class="px-4 py-3 rounded-xl border border-slate-200 focus:ring-indigo-500 focus:outline-none text-sm font-medium">
+                </div>
+                <button type="submit" id="submitBtn" class="bg-indigo-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 whitespace-nowrap">
+                    Add Task
+                </button>
+            </form>
+        </section>
+
+        <!-- Tab Navigation -->
+        <div class="flex border-b border-slate-200 mb-6 space-x-8">
+            <button onclick="changeTab('pending')" id="tab-pending" class="pb-3 text-sm font-bold uppercase tracking-wider text-slate-400 hover:text-indigo-500 transition-all tab-active">Pending</button>
+            <button onclick="changeTab('upcoming')" id="tab-upcoming" class="pb-3 text-sm font-bold uppercase tracking-wider text-slate-400 hover:text-indigo-500 transition-all">Upcoming</button>
+            <button onclick="changeTab('completed')" id="tab-completed" class="pb-3 text-sm font-bold uppercase tracking-wider text-slate-400 hover:text-indigo-500 transition-all">Completed</button>
+        </div>
+
+        <!-- List Controls -->
+        <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <label class="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors">
+                    <input type="checkbox" id="selectAllCheckbox" class="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-sm font-medium text-slate-600 select-none">Select All</span>
+                </label>
+                <div id="bulkActions" class="hidden flex gap-2 animate-in fade-in slide-in-from-left-2 duration-200">
+                    <button id="completeSelectedBtn" class="px-4 py-2 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg font-bold text-xs uppercase tracking-widest hover:bg-emerald-100 transition-colors">
+                        Mark Complete (<span id="selectedCompleteCount">0</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Task Grid -->
+        <div id="taskList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Tasks will appear here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden text-center py-20">
+            <div class="bg-slate-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+            </div>
+            <h3 class="text-lg font-medium text-slate-600">No tasks found</h3>
+            <p class="text-slate-400">There are no tasks in this category yet!</p>
+        </div>
+    </div>
+
+    <!-- Recycle Bin Modal -->
+    <div id="binModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0"></div>
+        <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 flex flex-col max-h-[80vh]">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-slate-800">Recycle Bin</h2>
+                <button id="closeBinBtn" class="text-slate-400 hover:text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div id="binList" class="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-3">
+                <!-- Bin items will appear here -->
+            </div>
+            <div class="p-6 border-t border-slate-100 flex justify-between items-center">
+                <span class="text-sm text-slate-400 italic">Deleted tasks stay here until you clear them permanently.</span>
+                <button id="emptyBinBtn" class="text-rose-600 font-bold text-sm hover:underline">Empty Bin</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+        let recycleBin = JSON.parse(localStorage.getItem('recycleBin')) || [];
+        let selectedTasks = new Set();
+        let isEditing = false;
+        let currentTab = 'pending';
+
+        // Elements
+        const taskForm = document.getElementById('taskForm');
+        const taskInput = document.getElementById('taskInput');
+        const taskDateInput = document.getElementById('taskDate');
+        const clearInputBtn = document.getElementById('clearInputBtn');
+        const submitBtn = document.getElementById('submitBtn');
+        const taskList = document.getElementById('taskList');
+        const emptyState = document.getElementById('emptyState');
+        const binCount = document.getElementById('binCount');
+        const binModal = document.getElementById('binModal');
+        const binList = document.getElementById('binList');
+        const bulkActions = document.getElementById('bulkActions');
+        const selectedCompleteCount = document.getElementById('selectedCompleteCount');
+        const editTaskIdInput = document.getElementById('editTaskId');
+        const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+        const completeSelectedBtn = document.getElementById('completeSelectedBtn');
+
+        taskDateInput.valueAsDate = new Date();
+        render();
+
+        function changeTab(tab) {
+            currentTab = tab;
+            selectedTasks.clear();
+            ['pending', 'upcoming', 'completed'].forEach(t => {
+                const el = document.getElementById(`tab-${t}`);
+                if (t === tab) el.classList.add('tab-active');
+                else el.classList.remove('tab-active');
+            });
+            render();
+        }
+
+        function save() {
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            localStorage.setItem('recycleBin', JSON.stringify(recycleBin));
+            render();
+        }
+
+        function addTask(text, dateStr) {
+            const now = new Date();
+            const newTask = {
+                id: Date.now(),
+                text: text,
+                dueDate: dateStr,
+                completed: false,
+                createdAt: now.toLocaleString(),
+                completedAt: null
+            };
+            tasks.unshift(newTask);
+            save();
+        }
+
+        function updateTask(id, text, dateStr) {
+            tasks = tasks.map(t => t.id === parseInt(id) ? { ...t, text, dueDate: dateStr } : t);
+            resetForm();
+            save();
+        }
+
+        function deleteTask(id) {
+            const taskIndex = tasks.findIndex(t => t.id === Number(id));
+            if (taskIndex !== -1) {
+                recycleBin.unshift(tasks[taskIndex]);
+                tasks.splice(taskIndex, 1);
+                selectedTasks.delete(Number(id));
+                save();
+            }
+        }
+
+        function restoreTask(id) {
+            const binIndex = recycleBin.findIndex(t => t.id === Number(id));
+            if (binIndex !== -1) {
+                tasks.unshift(recycleBin[binIndex]);
+                recycleBin.splice(binIndex, 1);
+                save();
+            }
+        }
+
+        function permanentDelete(id) {
+            recycleBin = recycleBin.filter(t => t.id !== Number(id));
+            save();
+        }
+
+        function toggleComplete(id) {
+            tasks = tasks.map(t => {
+                if (t.id === Number(id)) {
+                    const isNowCompleted = !t.completed;
+                    return { 
+                        ...t, 
+                        completed: isNowCompleted,
+                        completedAt: isNowCompleted ? new Date().toLocaleString() : null 
+                    };
+                }
+                return t;
+            });
+            save();
+        }
+
+        function resetForm() {
+            isEditing = false;
+            taskInput.value = "";
+            taskDateInput.valueAsDate = new Date();
+            editTaskIdInput.value = "";
+            submitBtn.innerText = "Add Task";
+            submitBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+            submitBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+        }
+
+        function getFilteredTasks() {
+            const today = new Date();
+            today.setHours(0,0,0,0);
+
+            return tasks.filter(task => {
+                if (currentTab === 'completed') return task.completed;
+                if (task.completed) return false;
+                const tDate = new Date(task.dueDate);
+                tDate.setHours(0,0,0,0);
+                if (currentTab === 'upcoming') return tDate > today;
+                if (currentTab === 'pending') return tDate <= today;
+                return true;
+            });
+        }
+
+        function render() {
+            taskList.innerHTML = '';
+            const filteredTasks = getFilteredTasks();
+            
+            if (filteredTasks.length === 0) {
+                selectAllCheckbox.checked = false;
+                selectAllCheckbox.indeterminate = false;
+            } else {
+                const allCurrentSelected = filteredTasks.every(t => selectedTasks.has(t.id));
+                const someCurrentSelected = filteredTasks.some(t => selectedTasks.has(t.id));
+                selectAllCheckbox.checked = allCurrentSelected;
+                selectAllCheckbox.indeterminate = someCurrentSelected && !allCurrentSelected;
+            }
+
+            if (filteredTasks.length === 0) {
+                emptyState.classList.remove('hidden');
+                bulkActions.classList.add('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                filteredTasks.forEach(task => {
+                    const isSelected = selectedTasks.has(task.id);
+                    const card = document.createElement('div');
+                    card.className = `task-card group relative bg-white p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between shadow-sm ${isSelected ? 'border-indigo-400 ring-2 ring-indigo-50 ring-opacity-100 bg-indigo-50/20' : 'border-slate-200 hover:border-indigo-200 hover:shadow-md'}`;
+                    
+                    card.innerHTML = `
+                        <div class="flex items-start gap-3">
+                            <input type="checkbox" class="task-selector mt-1 w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" 
+                                data-id="${task.id}" ${isSelected ? 'checked' : ''}>
+                            <div class="flex-1 cursor-pointer" onclick="handleToggle(${task.id})">
+                                <p class="text-base font-semibold leading-tight mb-2 ${task.completed ? 'line-through decoration-indigo-500 decoration-2 text-slate-400' : 'text-slate-700'}">${task.text}</p>
+                                <div class="flex flex-col gap-1">
+                                    <div class="flex items-center gap-1.5 text-[10px] text-slate-400 uppercase font-bold">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect></svg>
+                                        Date: ${task.dueDate || 'N/A'}
+                                    </div>
+                                    ${task.completed && task.completedAt ? `
+                                        <div class="flex items-center gap-1.5 text-[10px] text-emerald-500 uppercase font-black">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                            Done: ${task.completedAt}
+                                        </div>
+                                    ` : `
+                                        <div class="flex items-center gap-1.5 text-[10px] text-slate-300 uppercase font-bold">
+                                            Created: ${task.createdAt.split(',')[0]}
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-end gap-2 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onclick="handleEdit(${task.id}, '${task.text.replace(/'/g, "\\'")}', '${task.dueDate}')" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                            </button>
+                            <button onclick="deleteTask(${task.id})" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                            </button>
+                        </div>
+                    `;
+                    taskList.appendChild(card);
+                });
+            }
+
+            binList.innerHTML = '';
+            binCount.innerText = recycleBin.length;
+            if (recycleBin.length === 0) {
+                binList.innerHTML = '<div class="text-center py-12"><p class="text-slate-400 italic">Bin is empty</p></div>';
+            } else {
+                recycleBin.forEach(task => {
+                    const div = document.createElement('div');
+                    div.className = "flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100";
+                    div.innerHTML = `
+                        <div class="overflow-hidden">
+                            <span class="text-slate-500 line-through truncate block text-sm">${task.text}</span>
+                            <span class="text-[9px] text-slate-300 font-bold uppercase tracking-wider">Created: ${task.createdAt}</span>
+                        </div>
+                        <div class="flex gap-4 ml-4">
+                            <button onclick="restoreTask(${task.id})" class="text-indigo-600 text-xs font-black uppercase tracking-tighter hover:text-indigo-800">Restore</button>
+                            <button onclick="permanentDelete(${task.id})" class="text-rose-600 text-xs font-black uppercase tracking-tighter hover:text-rose-800">Delete</button>
+                        </div>
+                    `;
+                    binList.appendChild(div);
+                });
+            }
+
+            if (selectedTasks.size > 0) {
+                bulkActions.classList.remove('hidden');
+                bulkActions.classList.add('flex');
+                selectedCompleteCount.innerText = selectedTasks.size;
+                
+                if (currentTab === 'completed') {
+                    completeSelectedBtn.classList.add('hidden');
+                } else {
+                    completeSelectedBtn.classList.remove('hidden');
+                }
+            } else {
+                bulkActions.classList.add('hidden');
+                bulkActions.classList.remove('flex');
+            }
+
+            document.querySelectorAll('.task-selector').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    const id = Number(e.target.dataset.id);
+                    if (e.target.checked) selectedTasks.add(id);
+                    else selectedTasks.delete(id);
+                    render();
+                });
+            });
+        }
+
+        taskForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = taskInput.value.trim();
+            const date = taskDateInput.value;
+            if (!text) return;
+
+            if (isEditing) {
+                updateTask(editTaskIdInput.value, text, date);
+            } else {
+                addTask(text, date);
+                const today = new Date(); today.setHours(0,0,0,0);
+                const tDate = new Date(date); tDate.setHours(0,0,0,0);
+                if (tDate > today) changeTab('upcoming');
+                else changeTab('pending');
+            }
+            taskInput.value = '';
+        });
+
+        clearInputBtn.addEventListener('click', resetForm);
+
+        selectAllCheckbox.addEventListener('change', (e) => {
+            const currentTasks = getFilteredTasks();
+            if (e.target.checked) {
+                currentTasks.forEach(t => selectedTasks.add(t.id));
+            } else {
+                currentTasks.forEach(t => selectedTasks.delete(t.id));
+            }
+            render();
+        });
+
+        function handleToggle(id) {
+            toggleComplete(id);
+        }
+
+        function handleEdit(id, text, date) {
+            isEditing = true;
+            taskInput.value = text;
+            taskDateInput.value = date;
+            editTaskIdInput.value = id;
+            submitBtn.innerText = "Update Task";
+            submitBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+            submitBtn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+            taskInput.focus();
+        }
+
+        completeSelectedBtn.addEventListener('click', () => {
+            if (selectedTasks.size === 0) return;
+            const idsToComplete = Array.from(selectedTasks).map(id => Number(id));
+            
+            tasks = tasks.map(t => {
+                if (idsToComplete.includes(t.id)) {
+                    return { 
+                        ...t, 
+                        completed: true,
+                        completedAt: new Date().toLocaleString() 
+                    };
+                }
+                return t;
+            });
+            
+            selectedTasks.clear();
+            save();
+        });
+
+        document.getElementById('resetAllBtn').addEventListener('click', () => {
+            if (confirm('Are you sure? All tasks will be permanently removed.')) {
+                tasks = [];
+                recycleBin = [];
+                selectedTasks.clear();
+                localStorage.clear();
+                render();
+            }
+        });
+
+        document.getElementById('emptyBinBtn').addEventListener('click', () => {
+            if (confirm('Permanently empty the recycle bin?')) {
+                recycleBin = [];
+                save();
+            }
+        });
+
+        document.getElementById('toggleBinBtn').addEventListener('click', () => binModal.classList.remove('hidden'));
+        document.getElementById('closeBinBtn').addEventListener('click', () => binModal.classList.add('hidden'));
+        window.onclick = (event) => { if (event.target == binModal.querySelector('.modal-overlay')) binModal.classList.add('hidden'); };
+    </script>
+</body>
+</html>
